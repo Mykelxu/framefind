@@ -1,8 +1,8 @@
-# SceneScout
+# FrameFind
 
 Find a scene without scrubbing through the whole video. Add a short clip, describe what you remember—“a white rabbit,” “a butterfly,” “a forest with trees”—and jump to the matching frames.
 
-SceneScout pairs a video player with a searchable frame timeline. Results show distinct moments instead of ten nearly identical neighboring frames. You can inspect similarity across the timeline, play from a result, and save useful moments for later.
+FrameFind pairs a video player with a searchable frame timeline. Results show distinct moments instead of ten nearly identical neighboring frames. You can inspect similarity across the timeline, play from a result, and save useful moments for later.
 
 Select a frame to find similar scenes, or explore the **visual atlas**: a map of the video's frame features with thumbnail inspection, pan/zoom, and direct playback. The atlas uses PCA for an approximate overview; search still compares the original 512-dimensional vectors.
 
