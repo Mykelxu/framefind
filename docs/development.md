@@ -53,6 +53,10 @@ On Windows use `mvnw.cmd`. The default API address is `127.0.0.1:8081`; the data
 
 In a third terminal, set `VITE_API_MODE=live` in your shell and run `npm run dev` inside `web`. PowerShell: `$env:VITE_API_MODE='live'`; bash: `VITE_API_MODE=live npm run dev`. Vite forwards `/api` requests to Java.
 
+Alternatively, copy `web/.env.example` to `web/.env.local` to keep live mode enabled locally. This file is ignored by Git. Rebuild or restart Vite after changing modes. Live mode supports new text descriptions and uploads; the static sample has only prepared query vectors.
+
+Preview generation converts audio to stereo AAC at 48 kHz, including surround-sound inputs. This avoids channel-layout failures in the Windows FFmpeg build. The original upload is kept unchanged.
+
 The API and worker must resolve `STORAGE_ROOT` to the same directory. Uploaded files never travel through gRPC; the worker receives a UUID and accesses shared storage.
 
 ## Configuration

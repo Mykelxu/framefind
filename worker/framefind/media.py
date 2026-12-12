@@ -115,7 +115,7 @@ def make_preview(directory: Path) -> None:
         "-protocol_whitelist", "file,pipe", "-format_whitelist", "mov,matroska,webm", "-i", str(directory / "source"),
         "-map", "0:V:0", "-map", "0:a:0?", "-sn", "-dn", "-t", str(MAX_DURATION),
         "-vf", "scale=w='min(960,iw)':h='min(540,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2", "-c:v", "libx264", "-preset", "fast", "-crf", "26", "-pix_fmt", "yuv420p",
-        "-threads", "2", "-c:a", "aac", "-b:a", "80k", "-movflags", "+faststart", str(temporary),
+        "-threads", "2", "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "80k", "-movflags", "+faststart", str(temporary),
     ], capture_output=True, text=True, timeout=120, errors="replace")
     if result.returncode:
         temporary.unlink(missing_ok=True)

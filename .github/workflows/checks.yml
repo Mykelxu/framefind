@@ -1,4 +1,4 @@
-name: FrameFind checks
+name: Splice checks
 on: [push, pull_request]
 permissions:
   contents: read

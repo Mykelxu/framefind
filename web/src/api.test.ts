@@ -9,9 +9,13 @@ const sample: DemoManifest = JSON.parse(
 describe('portable sample contract', () => {
   beforeEach(() => {
     vi.resetModules();
+    vi.stubEnv('VITE_API_MODE', 'sample');
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => sample }));
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
   it('searches actual normalized frame vectors and returns a full timeline', async () => {
     const api = await import('./api');
     const result = await api.search('a white rabbit', sample.video.id);

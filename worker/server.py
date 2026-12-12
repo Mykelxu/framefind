@@ -99,7 +99,7 @@ def serve():
     address = os.getenv("GRPC_BIND", "127.0.0.1:50051")
     server.add_insecure_port(address)
     server.start()
-    logging.info("FrameFind worker ready at %s; CPU threads capped at 2", address)
+    logging.info("Splice worker ready at %s; CPU threads capped at 2", address)
     try:
         server.wait_for_termination()
     except KeyboardInterrupt:
