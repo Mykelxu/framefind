@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+package framefind.embeddings.v1;
+
+option java_multiple_files = true;
+option java_package = "dev.mykelxu.framefind.embeddings.v1";
+option java_outer_classname = "EmbeddingsContract";
+
+// Starter contract; service implementations and generated clients do not exist yet.
+// Callers must set deadlines. Full video files stay in storage, outside these RPCs.
+service Embeddings {
+  rpc EmbedText(EmbedTextRequest) returns (Embedding);
+  rpc EmbedFrames(EmbedFramesRequest) returns (EmbedFramesResponse);
+}
+
+message EmbedTextRequest {
+  string request_id = 1;
+  string text = 2;
+  string model_id = 3;
+}
+
+message Frame {
+  string frame_id = 1;
+  bytes jpeg = 2;
+}
+
+message EmbedFramesRequest {
+  string request_id = 1;
+  repeated Frame frames = 2;
+  string model_id = 3;
+}
+
+message Embedding {
+  string model_id = 1;
+  uint32 dimensions = 2;
+  repeated float values = 3;
+}
+
+message FrameEmbedding {
+  string frame_id = 1;
+  Embedding embedding = 2;
+}
+
+message EmbedFramesResponse {
+  repeated FrameEmbedding frames = 1;
+}
