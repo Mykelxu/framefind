@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "worker"))
 from framefind.encoder import ClipEncoder, MODEL_ID, MODEL_REVISION
 from framefind.media import extract, ffmpeg_binary
+from projection import project
 
 SOURCE = "https://download.blender.org/demo/movies/BBB/bbb_sunflower_1080p_30fps_normal.mp4.zip"
 VIDEO_ID = "dd2bc06f-79a6-4ec1-922d-5eb744e68b91"
@@ -74,6 +75,7 @@ def main():
         "sourceUrl": SOURCE, "sourceStart": START,
         "sourceSha256": hashlib.file_digest(original.open("rb"), "sha256").hexdigest(),
     }
+    demo["projection"]=project(demo["frames"],demo["embeddings"])
     (output / "manifest.json").write_text(json.dumps(demo, separators=(",", ":")), encoding="utf-8")
     print(f"Demo written to {output}; no services started.", flush=True)
 

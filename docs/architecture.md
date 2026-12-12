@@ -30,6 +30,8 @@ The UI shows actual per-frame cosine scores in a normalized-height similarity st
 
 ## Media and resources
 
+The visual atlas centers frame embeddings and applies PCA through an eigendecomposition of their small Gram matrix. Coordinates are scaled uniformly, preserving the projection's aspect ratio. Degenerate identical-frame inputs produce finite zero coordinates. The interface reports the fraction of feature variance represented. These two-dimensional distances are an approximation; retrieval never uses the projected coordinates.
+
 Originals are retained. Playback uses H.264/AAC MP4 with metadata moved to the front for seeking, scaled within 960×540 without enlarging small sources. Retrieval thumbnails fit within 384×216; posters use preview resolution.
 
 Storage paths come from canonical UUIDs. Thumbnail names must match a four-digit JPEG pattern. User-supplied names are display titles only.

@@ -19,3 +19,5 @@ CLIP ViT-B/32 is a pretrained OpenAI model, used through Hugging Face Transforme
 ## Software
 
 Dependencies retain their respective licenses. FFmpeg is supplied by `imageio-ffmpeg`; see that package's bundled license information and https://ffmpeg.org/legal.html.
+
+DM Sans and Manrope are bundled through Fontsource under the SIL Open Font License 1.1. Copies are served with the demo in `web/public/licenses/DM-Sans-OFL.txt` and `web/public/licenses/Manrope-OFL.txt`.

@@ -2,6 +2,9 @@ name: FrameFind checks
 on: [push, pull_request]
 permissions:
   contents: read
+concurrency:
+  group: framefind-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   api:
     runs-on: ubuntu-latest
@@ -26,6 +29,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: '22', cache: npm, cache-dependency-path: web/package-lock.json}
       - run: npm ci
+        working-directory: web
+      - run: python tools/check_demo.py
+      - run: npm run format:check
         working-directory: web
       - run: npm test && npm run build
         working-directory: web
@@ -67,7 +73,7 @@ jobs:
         run: python tools/e2e.py --output .qa/e2e.json
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: full-pipeline-measurements, path: .qa/e2e.json, retention-days: 30}
+        with: {name: full-pipeline-measurements, path: .qa/e2e.json, retention-days: 30, include-hidden-files: true}
       - name: Logs on failure
         if: failure()
         run: docker compose --profile app logs

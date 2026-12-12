@@ -29,16 +29,24 @@ export interface SearchResponse {
   elapsedMs: number;
   searchedFrames: number;
   model: string;
-  timeline: {frameId: string; timestamp: number; score: number}[];
+  timeline: { frameId: string; timestamp: number; score: number }[];
+  kind?: 'text' | 'frame';
 }
 export interface DemoManifest {
   video: Video;
   frames: Frame[];
-  queries: {text: string; vector: number[]}[];
+  queries: { text: string; vector: number[] }[];
   embeddings: number[][];
   model: string;
   attribution: string;
   sourceStart: number;
+  projection: Projection;
+}
+
+export interface Projection {
+  method: string;
+  explainedVariance: number;
+  points: { frameId: string; x: number; y: number; timestamp: number; thumbnailUrl: string }[];
 }
 export const clock = (seconds: number) => {
   const n = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));

@@ -54,6 +54,14 @@ def main():
     assert results["matches"] and results["searchedFrames"]==3,results
     assert all(0 < result["score"] <= 1 for result in results["matches"])
     assert len(results["timeline"])==3
+    reference=json.dumps({"videoId":video['id'],"frameId":frames[0]['id'],"limit":8}).encode()
+    with request('/api/search/frame',reference,{'Content-Type':'application/json'}) as response: visual=json.load(response)
+    assert visual['kind']=='frame' and len(visual['timeline'])==3
+    assert visual['matches']==[] # This five-second fixture has no moment six seconds away.
+    with request(f"/api/videos/{video['id']}/projection") as response: projection=json.load(response)
+    assert len(projection['points'])==3
+    assert {point['frameId'] for point in projection['points']}=={frame['id'] for frame in frames}
+    assert 0<=projection['explainedVariance']<=1
     with request(frames[0]["thumbnailUrl"]) as response:
         assert response.headers["Content-Type"].startswith("image/jpeg")
         assert response.read(2)==b"\xff\xd8"
@@ -68,7 +76,7 @@ def main():
         raise AssertionError("Empty search unexpectedly accepted")
     except urllib.error.HTTPError as error:
         assert error.code==400
-    report={"status":"passed","fixtureSeconds":5,"indexedFrames":len(frames),"statesObserved":states,"indexMs":round(index_ms,2),"searchMs":round(results["elapsedMs"],2),"topCosineSimilarity":results["matches"][0]["score"],"model":results["model"],"checks":["multipart upload","async indexing","real CLIP inference","gRPC Java/Python interop","pgvector ranking","exact frame timestamps","thumbnail bytes","normalized preview","HTTP range seeking","query validation"]}
+    report={"status":"passed","fixtureSeconds":5,"indexedFrames":len(frames),"statesObserved":states,"indexMs":round(index_ms,2),"searchMs":round(results["elapsedMs"],2),"topCosineSimilarity":results["matches"][0]["score"],"model":results["model"],"checks":["multipart upload","async indexing","real CLIP inference","gRPC Java/Python interop","pgvector ranking","reference-frame retrieval","PCA atlas projection","exact frame timestamps","thumbnail bytes","normalized preview","HTTP range seeking","query validation"]}
     output.write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
     print(json.dumps(report,indent=2))
 
