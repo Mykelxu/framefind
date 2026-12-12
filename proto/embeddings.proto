@@ -6,11 +6,13 @@ option java_multiple_files = true;
 option java_package = "dev.mykelxu.framefind.embeddings.v1";
 option java_outer_classname = "EmbeddingsContract";
 
-// Starter contract; service implementations and generated clients do not exist yet.
 // Callers must set deadlines. Full video files stay in storage, outside these RPCs.
 service Embeddings {
   rpc EmbedText(EmbedTextRequest) returns (Embedding);
   rpc EmbedFrames(EmbedFramesRequest) returns (EmbedFramesResponse);
+  // Video IDs resolve inside the worker's configured shared storage root.
+  // The server never accepts caller-provided filesystem paths.
+  rpc IndexVideo(IndexVideoRequest) returns (stream IndexVideoEvent);
 }
 
 message EmbedTextRequest {
@@ -43,4 +45,26 @@ message FrameEmbedding {
 
 message EmbedFramesResponse {
   repeated FrameEmbedding frames = 1;
+}
+
+message IndexVideoRequest {
+  string video_id = 1;
+  string model_id = 2;
+}
+
+message IndexedFrame {
+  string frame_id = 1;
+  double timestamp = 2;
+  string filename = 3;
+  Embedding embedding = 4;
+}
+
+message IndexVideoEvent {
+  string stage = 1;
+  uint32 progress = 2;
+  double duration = 3;
+  uint32 width = 4;
+  uint32 height = 5;
+  repeated IndexedFrame frames = 6;
+  uint32 total_frames = 7;
 }

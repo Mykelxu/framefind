@@ -1,37 +1,77 @@
 # FrameFind
 
-FrameFind is a video-search project: upload a short video, describe what you want to find, and jump to matching moments. A query like "a red car at an intersection" should return timestamped thumbnails that open the relevant part of the video.
+Find a scene without scrubbing through the whole video. Add a short clip, describe what you remember—“a white rabbit,” “a butterfly,” “a forest with trees”—and jump to the matching frames.
 
-The first version will focus on visible objects and scenes. Understanding sequences such as "picks up a bag" versus "puts down a bag" is a separate evaluation problem, not something the initial frame-search baseline will claim to solve.
+FrameFind pairs a video player with a searchable frame timeline. Results show distinct moments instead of ten nearly identical neighboring frames. You can inspect similarity across the timeline, play from a result, and save useful moments for later.
 
-## Project status
+## Under the hood
 
-The project folder and service layout are initialized. The protobuf file defines the initial embedding-service interface. Video uploads, inference, indexing, search, and the web interface are not implemented yet. Nothing is running, and no model weights have been downloaded.
+The HTTP API is **Java 17 / Spring Boot**. It stores uploads, tracks background indexing jobs, and searches **PostgreSQL with pgvector**. A separate **Python / PyTorch** worker extracts frames with FFmpeg and runs a pretrained CLIP image/text encoder. Java and Python communicate through a shared **gRPC / Protocol Buffers** contract. The interface is **React / TypeScript**.
 
-## Layout
+```mermaid
+flowchart LR
+  UI[React studio] --> API[Java API]
+  API --> DB[(Postgres + pgvector)]
+  API --> Files[(Shared media volume)]
+  API -->|gRPC| Worker[Python worker]
+  Worker --> Files
+  Worker --> CLIP[CLIP image / text encoder]
+```
 
-| Folder | Responsibility |
-| --- | --- |
-| `api/` | Java / Spring Boot HTTP API, video metadata, indexing jobs, and search |
-| `web/` | TypeScript / React uploads, indexing progress, results, and video playback |
-| `worker/` | Python video preprocessing and pretrained visual embedding inference |
-| `proto/` | gRPC / Protocol Buffers contracts shared by Java and Python |
-| `docs/` | Milestones, boundaries, and evaluation plan |
+Uploads return immediately with a video ID. A background job validates the media, samples frames from their presentation timestamps, builds a browser-compatible preview, and streams embeddings back to the API. A video becomes searchable only after its complete index has been committed. Interrupted jobs can be rebuilt; failed jobs can be retried from the interface.
 
-PostgreSQL with pgvector will store metadata, job state, frame timestamps, and embeddings. Files will start in local development storage behind a storage interface, with S3-compatible storage for deployment. Docker and GitHub Actions will make builds and checks reproducible once the services are implemented.
+The initial model searches objects, colors, and scenes in individual frames. It does not reliably distinguish actions such as picking something up versus putting it down. Cosine scores are rankings, not confidence percentages.
 
-## First working flow
+## Try the lightweight sample
 
-1. Upload a short video and return a stable video ID.
-2. Extract a small set of timestamped frames in a background indexing job.
-3. Generate image embeddings with a pretrained model and store them with the timestamps.
-4. Generate an embedding for a text query and retrieve nearby frames.
-5. Show thumbnails and open the video at the selected timestamp.
+```sh
+cd web
+npm ci
+npm run dev
+```
 
-gRPC will give the Java API a typed interface to the Python embedding service. Long video indexing will be tracked as a background job rather than held open as one HTTP request.
+Open **http://localhost:5174**. This runs only the frontend. It includes a two-minute, licensed film excerpt, 60 actual frame embeddings, and six precomputed query embeddings. Search ranking happens in the browser; no Python, Docker, or model server is started. Choose one of the suggested searches. Uploading your own footage and searching arbitrary text require the full app.
 
-See [the implementation milestones](docs/milestones.md) and [the initial embedding contract](proto/embeddings.proto).
+The sample can be hosted on Vercel: import the repository, choose `web` as the root directory, and use the Vite settings in `web/vercel.json`.
 
-## Local resource use
+## Run locally
 
-No services start automatically. Keep model files, uploaded videos, extracted frames, credentials, and generated artifacts out of Git. Model downloads and any sustained inference or Docker workload should be started explicitly, not as a side effect of opening the project.
+The full app is explicit opt-in. CPU use is capped, only one video is indexed at a time, and no containers restart automatically. Allow roughly 2–3 GB of free memory plus Docker overhead.
+
+```sh
+# One-time setup: build the CPU-only worker and explicitly cache model weights.
+docker compose --profile setup run --rm --no-deps model
+
+# Start the API, interface, worker, and database.
+docker compose --profile app up --build
+```
+
+Open **http://localhost:8081**. The app is bound to your computer's loopback interface. The model cache, database, and media persist in Docker volumes.
+
+```sh
+# Stop the complete stack without deleting videos or the model cache.
+docker compose --profile app down
+```
+
+Supported uploads: MP4, MOV, WebM, and MKV; up to 100 MB and 180 seconds. The library is limited to 20 videos. FFmpeg is limited to two threads; the worker batches four images at a time. The local workspace does not include accounts or multi-user access controls.
+
+For running the services directly, see [development setup](docs/development.md).
+
+## Checks
+
+```sh
+cd web
+npm test
+npm run build
+
+cd ../api
+./mvnw test
+
+cd ../worker
+python generate.py
+python -m pytest -q
+```
+
+Java database tests run against a real pgvector instance when `FRAMEFIND_DB_TEST=true`. Worker unit tests use generated media and a deterministic encoder; they do not download a model. The separate full-pipeline CI job uses actual CLIP inference and checks the complete upload → index → search → seek flow. Its measurements are available as a workflow artifact.
+
+See [indexing and retrieval design](docs/architecture.md), the [evaluation protocol](docs/evaluation.md), and [media attribution](THIRD_PARTY_NOTICES.md).

@@ -20,9 +20,14 @@ models/
 checkpoints/
 generated/
 *.mp4
+!web/public/demo/sample.mp4
 *.mov
 *.mkv
 *.avi
 *.pt
 *.pth
 *.safetensors
+.qa/
+**/.ruff_cache/
+**/.coverage
+**/coverage/

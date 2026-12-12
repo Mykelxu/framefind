@@ -1,5 +1,5 @@
 # Java API
 
-Planned Spring Boot service for uploads, indexing job state, search, and video metadata. No application code is implemented yet.
+Spring Boot owns the library, shared media storage, asynchronous indexing state, and pgvector retrieval. `Indexer` claims one queued video at a time and calls the Python service over gRPC. Frames are committed in small batches, but retrieval only includes videos marked `READY` after their expected frame count has been verified.
 
-The API will own request validation and persistence. Search will use the shared gRPC embedding contract and pgvector, with explicit model/version compatibility checks so embeddings from different models cannot be mixed.
+Run `./mvnw test` for unit tests. Set `FRAMEFIND_DB_TEST=true` with a real database for transactional integration tests. See [development setup](../docs/development.md) for connection variables and commands.

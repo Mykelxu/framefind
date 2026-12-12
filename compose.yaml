@@ -1,0 +1,58 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    mem_limit: 192m
+    cpus: 0.5
+    environment:
+      POSTGRES_DB: framefind
+      POSTGRES_USER: framefind
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-framefind_local}
+    ports: ["127.0.0.1:55435:5432"]
+    volumes: ["database:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U framefind -d framefind"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  model:
+    profiles: ["setup"]
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    command: ["python", "server.py", "--download-model"]
+    mem_limit: 1536m
+    cpus: 2
+    volumes: ["models:/models"]
+  worker:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    mem_limit: 1536m
+    cpus: 2
+    volumes: ["media:/data", "models:/models"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1',50051),timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+    # The private gRPC port is reachable only on the compose network.
+  app:
+    profiles: ["app"]
+    build: .
+    mem_limit: 384m
+    cpus: 1
+    ports: ["127.0.0.1:8081:8081"]
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/framefind
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-framefind_local}
+      WORKER_TARGET: worker:50051
+    volumes: ["media:/data"]
+    depends_on:
+      db: {condition: service_healthy}
+      worker: {condition: service_healthy}
+volumes:
+  database:
+  media:
+  models:

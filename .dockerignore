@@ -1,0 +1,13 @@
+.git
+.qa
+**/node_modules
+**/target
+**/.venv
+**/generated
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/*.log
+data
+models
+.env*
