@@ -360,7 +360,7 @@ function App() {
             <FrameIcon size={22} />
             <i />
           </span>
-          framefind<span className="brand-dot">.</span>
+          scenescout<span className="brand-dot">.</span>
         </a>
         <div className="workspace-label">
           <span className="avatar">MX</span>
@@ -1121,7 +1121,7 @@ function App() {
                 </p>
               )}
               <p className="privacy-note">
-                Files stay on the server running FrameFind. This version is intended for a trusted,
+                Files stay on the server running SceneScout. This version is intended for a trusted,
                 private workspace.
               </p>
             </>
@@ -1157,7 +1157,7 @@ function App() {
       {modal === 'about' && (
         <Modal title="A scene is all you need." onClose={() => setModal(null)}>
           <p className="modal-copy">
-            FrameFind samples video into timestamped images. A vision-language model puts those
+            SceneScout samples video into timestamped images. A vision-language model puts those
             images and your search into the same vector space, so similar scenes can be retrieved
             without manual tags.
           </p>
