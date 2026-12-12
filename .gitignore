@@ -16,6 +16,8 @@
 data/
 uploads/
 frames/
+!web/public/demo/frames/
+!web/public/demo/frames/*.jpg
 models/
 checkpoints/
 generated/
