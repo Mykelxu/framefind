@@ -481,6 +481,12 @@ h1 {
   color: #192b20;
   flex-shrink: 0;
 }
+.sample-search-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
 .suggestion-row {
   display: flex;
   gap: 7px;

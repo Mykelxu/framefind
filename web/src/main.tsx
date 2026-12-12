@@ -549,6 +549,7 @@ function App() {
                 <input
                   ref={searchInput}
                   aria-label="Describe a moment to find"
+                  aria-describedby={liveMode ? undefined : 'sample-search-note'}
                   placeholder={
                     liveMode
                       ? 'Describe what you’re looking for…'
@@ -569,6 +570,12 @@ function App() {
                   )}
                 </button>
               </form>
+              {!liveMode && (
+                <p id="sample-search-note" className="sample-search-note">
+                  Sample mode supports the searches below. Custom descriptions and your own videos
+                  need the full app running locally.
+                </p>
+              )}
               <div className="suggestion-row">
                 <span>{liveMode ? 'Try searching' : 'Sample searches'}</span>
                 {(liveMode ? suggestions : sampleQueries).slice(0, 6).map((text) => (
