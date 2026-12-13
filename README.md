@@ -8,6 +8,8 @@ Splice pairs a video player with a searchable frame timeline. Results show disti
 
 Select a frame to find similar scenes, or explore the **visual atlas**: a map of the video's frame features with thumbnail inspection, pan/zoom, and direct playback. The atlas uses PCA for an approximate overview; search still compares the original 512-dimensional vectors.
 
+![Search results across the video library](docs/library-search.png)
+
 See [library search](docs/library-search.md) for the retrieval contract, verification, and labeled evaluation.
 
 ## Under the hood
@@ -24,7 +26,9 @@ flowchart LR
   Worker --> CLIP[CLIP image / text encoder]
 ```
 
-Uploads return immediately with a video ID. A background job validates the media, samples frames from their presentation timestamps, builds a browser-compatible preview, and streams embeddings back to the API. A video becomes searchable only after its complete index has been committed. Interrupted jobs can be rebuilt; failed jobs can be retried from the interface. Temporary worker outages and overload responses retry automatically after five and twenty seconds, for at most three attempts per retry round. PostgreSQL persists the schedule, so restarting the API does not skip a queued backoff. Invalid media and processing timeouts fail immediately. This remains a single-API workspace with shared local media, not a multi-replica job system.
+The browser sends uploads in checksummed 4 MiB chunks. Pause a transfer, refresh, and select the same file to resume from the server's saved offset. Completion verifies the full file before queueing indexing. See [resumable uploads](docs/resumable-uploads.md) for the protocol and failure tests.
+
+Once an upload is verified, a background job validates the media, samples frames from their presentation timestamps, builds a browser-compatible preview, and streams embeddings back to the API. A video becomes searchable only after its complete index has been committed. Interrupted jobs can be rebuilt; failed jobs can be retried from the interface. Temporary worker outages and overload responses retry automatically after five and twenty seconds, for at most three attempts per retry round. PostgreSQL persists the schedule, so restarting the API does not skip a queued backoff. Invalid media and processing timeouts fail immediately. This remains a single-API workspace with shared local media, not a multi-replica job system.
 
 The initial model searches objects, colors, and scenes in individual frames. It does not reliably distinguish actions such as picking something up versus putting it down. Cosine scores are rankings, not confidence percentages.
 

@@ -100,7 +100,7 @@ public class VideoRepository {
             "UPDATE videos SET status=CASE WHEN attempts < 3 THEN 'QUEUED' ELSE 'FAILED' END,progress=0,error='Indexing was interrupted. Retry limit reached or waiting to resume.',next_attempt_at=now(),updated_at=now() WHERE status IN ('EXTRACTING','EMBEDDING')"
         );
         jdbc.update(
-            "UPDATE videos SET status='FAILED',error='Upload was interrupted. Add the video again.',updated_at=now() WHERE status='UPLOADING'"
+            "UPDATE videos SET status='FAILED',error='Upload was interrupted. Add the video again.',updated_at=now() WHERE status='UPLOADING' AND NOT EXISTS (SELECT 1 FROM uploads u WHERE u.video_id=videos.id)"
         );
     }
 

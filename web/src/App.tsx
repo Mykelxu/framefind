@@ -124,6 +124,10 @@ export function App() {
   const [modal, setModal] = useState<'upload' | 'about' | 'keys' | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadStage, setUploadStage] = useState('checking');
+  const [canResume, setCanResume] = useState(false);
+  const uploadAbort = useRef<AbortController | null>(null);
+  const uploadFile = useRef<File | null>(null);
   const [uploadError, setUploadError] = useState('');
   const [dragging, setDragging] = useState(false);
   const [notice, setNotice] = useState('');
@@ -380,16 +384,31 @@ export function App() {
       setUploadError('Choose an MP4, MOV, WebM, or MKV video.');
       return;
     }
+    uploadFile.current = file;
+    const controller = new AbortController();
+    uploadAbort.current = controller;
     setUploading(true);
+    setCanResume(false);
+    setUploadStage('checking');
     setUploadError('');
     setUploadProgress(0);
     try {
-      const video = await upload(file, setUploadProgress);
-      await refresh();
+      const video = await upload(file, setUploadProgress, controller.signal, setUploadStage);
+      await refresh().catch(() =>
+        setVideos((previous) => [video, ...previous.filter((v) => v.id !== video.id)]),
+      );
+      uploadFile.current = null;
       selectVideo(video.id);
       setModal(null);
     } catch (e) {
-      setUploadError(e instanceof Error ? e.message : 'Upload failed.');
+      setCanResume(true);
+      setUploadError(
+        e instanceof Error && e.name === 'AbortError'
+          ? 'Upload paused. Resume here, or select the same file after refreshing.'
+          : e instanceof Error
+            ? e.message
+            : 'Upload failed.',
+      );
     } finally {
       setUploading(false);
     }
@@ -1269,7 +1288,7 @@ export function App() {
             <>
               <p className="modal-copy">
                 MP4, MOV, WebM, or MKV. Up to 100 MB and 3 minutes. We’ll sample a frame every 2
-                seconds.
+                seconds. Interrupted transfers can resume when you select the same file.
               </p>
               <label
                 className={'upload-zone ' + (dragging ? 'dragging' : '')}
@@ -1285,7 +1304,15 @@ export function App() {
                 }}
               >
                 <Upload size={29} />
-                <strong>{uploading ? 'Sending your video…' : 'Drop a video here'}</strong>
+                <strong>
+                  {uploading
+                    ? uploadStage === 'checking'
+                      ? 'Checking your file...'
+                      : uploadStage === 'finishing'
+                        ? 'Verifying your upload...'
+                        : 'Sending your video...'
+                    : 'Drop a video here'}
+                </strong>
                 <span>
                   {uploading ? `${uploadProgress}% uploaded` : 'or click to browse your files'}
                 </span>
@@ -1293,11 +1320,28 @@ export function App() {
                   type="file"
                   accept=".mp4,.mov,.webm,.mkv"
                   disabled={uploading}
-                  onChange={(e) => handleUpload(e.target.files?.[0])}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    handleUpload(file);
+                  }}
                 />
               </label>
               {uploading && (
                 <progress max="100" value={uploadProgress} aria-label="Upload progress" />
+              )}
+              {uploading && (
+                <button className="subtle-button" onClick={() => uploadAbort.current?.abort()}>
+                  Pause upload
+                </button>
+              )}
+              {!uploading && canResume && (
+                <button
+                  className="primary-button"
+                  onClick={() => handleUpload(uploadFile.current || undefined)}
+                >
+                  Resume upload <ArrowRight size={15} />
+                </button>
               )}
               {uploadError && (
                 <p className="inline-error" role="alert">
@@ -1328,7 +1372,7 @@ export function App() {
               </div>
               <a
                 className="primary-button"
-                href="https://github.com/Mykelxu/framefind#run-locally"
+                href="https://github.com/Mykelxu/splice#run-locally"
                 target="_blank"
                 rel="noreferrer"
               >

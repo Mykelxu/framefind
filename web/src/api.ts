@@ -1,3 +1,4 @@
+import { resumableUpload, type UploadStage } from './resumable';
 import type { DemoManifest, Frame, SearchResponse, Video, Projection } from './types';
 import { cosine, rankFrames } from './search';
 import { clock } from './types';
@@ -133,32 +134,15 @@ export async function searchClips(
     body: JSON.stringify({ query, videoId, limit: 8 }),
   });
 }
-export async function upload(file: File, onProgress: (value: number) => void): Promise<Video> {
+export async function upload(
+  file: File,
+  onProgress: (value: number) => void,
+  signal?: AbortSignal,
+  onStage?: (stage: UploadStage) => void,
+): Promise<Video> {
   if (!liveMode)
     throw new Error('Uploads require the local API. The sample runs entirely in your browser.');
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/videos');
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
-    };
-    xhr.onerror = () =>
-      reject(new Error('Upload interrupted. Check your connection and try again.'));
-    xhr.onload = () => {
-      let body;
-      try {
-        body = JSON.parse(xhr.responseText);
-      } catch {
-        reject(new Error('The server returned an invalid response.'));
-        return;
-      }
-      if (xhr.status >= 200 && xhr.status < 300) resolve(body);
-      else reject(new Error(body.detail || 'The video could not be uploaded.'));
-    };
-    const data = new FormData();
-    data.append('file', file);
-    xhr.send(data);
-  });
+  return resumableUpload(file, onProgress, signal, onStage);
 }
 export async function retryVideo(id: string): Promise<Video> {
   return request(`/videos/${encodeURIComponent(id)}/retry`, { method: 'POST' });
