@@ -28,7 +28,7 @@ services:
     build:
       context: .
       dockerfile: worker/Dockerfile
-    mem_limit: 1536m
+    mem_limit: ${WORKER_MEMORY_LIMIT:-1536m}
     cpus: 2
     volumes: ["media:/data", "models:/models"]
     healthcheck:

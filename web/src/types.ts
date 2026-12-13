@@ -22,6 +22,7 @@ export interface Frame {
 export interface Match extends Frame {
   score: number;
   title: string;
+  endTimestamp?: number;
 }
 export interface SearchResponse {
   query: string;
@@ -30,7 +31,8 @@ export interface SearchResponse {
   searchedFrames: number;
   model: string;
   timeline: { frameId: string; timestamp: number; score: number }[];
-  kind?: 'text' | 'frame';
+  kind?: 'text' | 'frame' | 'clip';
+  searchedClips?: number;
 }
 export interface DemoManifest {
   video: Video;

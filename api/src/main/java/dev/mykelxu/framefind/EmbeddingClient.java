@@ -46,6 +46,12 @@ public class EmbeddingClient {
             .indexVideo(IndexVideoRequest.newBuilder().setVideoId(id.toString()).setModelId(MODEL).build());
     }
 
+    public ClipSearchResponse clips(UUID id, String query) {
+        return stub
+            .withDeadlineAfter(240, TimeUnit.SECONDS)
+            .searchClips(ClipSearchRequest.newBuilder().setVideoId(id.toString()).setText(query).build());
+    }
+
     @PreDestroy
     public void close() throws InterruptedException {
         channel.shutdownNow();

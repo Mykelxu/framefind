@@ -24,6 +24,8 @@ Uploads return immediately with a video ID. A background job validates the media
 
 The initial model searches objects, colors, and scenes in individual frames. It does not reliably distinguish actions such as picking something up versus putting it down. Cosine scores are rankings, not confidence percentages.
 
+For movement, switch to **Actions & clips** in the full app. It compares your description with overlapping four-second video windows using X-CLIP. Clicking a result plays that interval. The first query prepares the video; later queries reuse cached visual features. See [clip search and evaluation](docs/clip-search.md) for model setup and a labeled comparison against frame search. This is an experimental alternative, not a measured accuracy claim.
+
 ## Try the lightweight sample
 
 ```sh

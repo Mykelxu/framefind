@@ -34,6 +34,7 @@ import {
   retryVideo,
   search,
   searchFrame,
+  searchClips,
   upload,
 } from './api';
 import { clock, type Frame, type Match, type SearchResponse, type Video } from './types';
@@ -107,6 +108,8 @@ function App() {
   const [frames, setFrames] = useState<Frame[]>([]);
   const [view, setView] = useState<View>('workspace');
   const [query, setQuery] = useState('');
+  const [searchMode, setSearchMode] = useState<'scene' | 'clip'>('scene');
+  const clipEnd = useRef<number | null>(null);
   const [result, setResult] = useState<SearchResponse | null>(null);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState('');
@@ -157,6 +160,7 @@ function App() {
     searchSerial.current++;
     setResult(null);
     setSearching(false);
+    clipEnd.current = null;
     setCurrentTime(0);
     setPlaying(false);
     setFrames([]);
@@ -187,10 +191,18 @@ function App() {
   useEffect(() => () => searchAbort.current?.abort(), []);
 
   function seek(timestamp: number) {
+    clipEnd.current = null;
     if (!player.current) return;
     const next = Math.max(0, Math.min(active?.duration || 0, timestamp));
     player.current.currentTime = next;
     setCurrentTime(next);
+  }
+  function playMatch(match: Match) {
+    seek(match.timestamp);
+    if (match.endTimestamp !== undefined && player.current) {
+      clipEnd.current = match.endTimestamp;
+      player.current.play().catch(() => setError('Press play to preview this clip.'));
+    }
   }
   function togglePlayback() {
     if (!player.current) return;
@@ -246,7 +258,11 @@ function App() {
     setError('');
     setView('workspace');
     try {
-      const data = await search(text.trim(), active.id, controller.signal);
+      const data = await (searchMode === 'clip' ? searchClips : search)(
+        text.trim(),
+        active.id,
+        controller.signal,
+      );
       if (serial !== searchSerial.current) return;
       setResult(data);
       if (data.matches[0]) seek(data.matches[0].timestamp);
@@ -570,6 +586,29 @@ function App() {
                   )}
                 </button>
               </form>
+              {liveMode && (
+                <div className="search-modes" role="group" aria-label="Search mode">
+                  <button
+                    aria-pressed={searchMode === 'scene'}
+                    disabled={searching}
+                    onClick={() => setSearchMode('scene')}
+                  >
+                    Scenes
+                  </button>
+                  <button
+                    aria-pressed={searchMode === 'clip'}
+                    disabled={searching}
+                    onClick={() => setSearchMode('clip')}
+                  >
+                    Actions &amp; clips
+                  </button>
+                  <span>
+                    {searchMode === 'clip'
+                      ? 'Search across motion. The first search prepares this video.'
+                      : 'Find objects, settings, and visual details.'}
+                  </span>
+                </div>
+              )}
               {!liveMode && (
                 <p id="sample-search-note" className="sample-search-note">
                   Sample mode supports the searches below. Custom descriptions and your own videos
@@ -614,7 +653,15 @@ function App() {
                           playsInline
                           preload="metadata"
                           onLoadedMetadata={restoreSeek}
-                          onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+                          onTimeUpdate={(e) => {
+                            const video = e.currentTarget;
+                            if (clipEnd.current !== null && video.currentTime >= clipEnd.current) {
+                              video.pause();
+                              video.currentTime = clipEnd.current;
+                              clipEnd.current = null;
+                            }
+                            setCurrentTime(video.currentTime);
+                          }}
                           onPlay={() => setPlaying(true)}
                           onPause={() => setPlaying(false)}
                           onEnded={() => setPlaying(false)}
@@ -756,7 +803,11 @@ function App() {
                             <Search size={23} />
                           </span>
                           <h3>Looking for your moment.</h3>
-                          <p>Comparing your words with the frame index.</p>
+                          <p>
+                            {searchMode === 'clip'
+                              ? 'Comparing your words with short video clips. Preparing a new video can take a few minutes.'
+                              : 'Comparing your words with the frame index.'}
+                          </p>
                           <div className="skeleton" />
                           <div className="skeleton" />
                         </div>
@@ -764,7 +815,11 @@ function App() {
                         <>
                           <p className="result-query">{result.query}</p>
                           <div className="result-meta">
-                            <span>{result.searchedFrames} frames searched</span>
+                            <span>
+                              {result.kind === 'clip'
+                                ? `${result.searchedClips} clips searched`
+                                : `${result.searchedFrames} frames searched`}
+                            </span>
                             <span>{Math.max(1, Math.round(result.elapsedMs))} ms</span>
                           </div>
                           {result.matches.length === 0 && (
@@ -788,7 +843,7 @@ function App() {
                               >
                                 <button
                                   className="result-image"
-                                  onClick={() => seek(match.timestamp)}
+                                  onClick={() => playMatch(match)}
                                   aria-label={`View match ${i + 1} at ${clock(match.timestamp)}`}
                                 >
                                   <img
@@ -798,13 +853,18 @@ function App() {
                                   <span className="result-rank">
                                     {String(i + 1).padStart(2, '0')}
                                   </span>
-                                  <span className="result-timestamp">{clock(match.timestamp)}</span>
+                                  <span className="result-timestamp">
+                                    {clock(match.timestamp)}
+                                    {match.endTimestamp !== undefined
+                                      ? ` – ${clock(match.endTimestamp)}`
+                                      : ''}
+                                  </span>
                                   <span className="result-play">
                                     <Play size={17} fill="currentColor" />
                                   </span>
                                 </button>
                                 <div className="result-details">
-                                  <button onClick={() => seek(match.timestamp)}>
+                                  <button onClick={() => playMatch(match)}>
                                     <strong>
                                       {i === 0
                                         ? 'Closest match'
@@ -1164,9 +1224,9 @@ function App() {
       {modal === 'about' && (
         <Modal title="A scene is all you need." onClose={() => setModal(null)}>
           <p className="modal-copy">
-            Splice samples video into timestamped images. A vision-language model puts those
-            images and your search into the same vector space, so similar scenes can be retrieved
-            without manual tags.
+            Splice samples video into timestamped images. A vision-language model puts those images
+            and your search into the same vector space, so similar scenes can be retrieved without
+            manual tags.
           </p>
           <div className="architecture-flow">
             <span>

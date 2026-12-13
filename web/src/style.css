@@ -2434,3 +2434,34 @@ kbd {
     scroll-behavior: auto !important;
   }
 }
+
+.search-modes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0;
+}
+.search-modes button {
+  border: 1px solid var(--line, #393a38);
+  border-radius: 20px;
+  padding: 7px 13px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.search-modes button[aria-pressed='true'] {
+  background: #d8e9aa;
+  color: #172017;
+  border-color: #d8e9aa;
+}
+.search-modes span {
+  font-size: 12px;
+  opacity: 0.65;
+  margin-left: 5px;
+}
+.search-modes button:disabled {
+  opacity: 0.5;
+}

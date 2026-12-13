@@ -26,6 +26,25 @@ class Service(rpc.EmbeddingsServicer):
     def __init__(self, encoder, storage: Path):
         self.encoder, self.storage = encoder, storage
         self.index_lock = threading.Lock()
+        from framefind.clips import ClipSearch
+        self.clips = ClipSearch()
+
+    def SearchClips(self, request, context):
+        if not request.text.strip() or len(request.text) > 300:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, "Search text must contain 1-300 characters.")
+        if not self.clips.lock.acquire(blocking=False):
+            context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "Another clip search is running.")
+        try:
+            from framefind.clips import MODEL
+            rows = self.clips.search(self.storage, request.video_id, request.text.strip(), context.is_active)
+            return pb.ClipSearchResponse(model_id=MODEL, clips=[pb.ClipScore(start=a, end=b, score=s) for a, b, s in rows])
+        except InvalidVideo as error:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(error))
+        except (OSError, ValueError, TimeoutError, subprocess.TimeoutExpired):
+            logging.exception("Clip search failed")
+            context.abort(grpc.StatusCode.FAILED_PRECONDITION, "Clip search is not ready. Cache the video model with python -m framefind.clips, then retry.")
+        finally:
+            self.clips.lock.release()
 
     def check_model(self, model, context):
         if model != MODEL_ID:

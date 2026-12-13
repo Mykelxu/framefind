@@ -53,3 +53,18 @@ def test_index_rejects_arbitrary_paths(client):
     with pytest.raises(grpc.RpcError) as caught:
         list(client.IndexVideo(pb.IndexVideoRequest(video_id="../../source", model_id=MODEL_ID), timeout=2))
     assert caught.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+
+
+def test_clip_search_rejects_arbitrary_paths_without_loading_weights(client):
+    with pytest.raises(grpc.RpcError) as caught:
+        client.SearchClips(pb.ClipSearchRequest(video_id="../../source", text="throwing an apple"), timeout=2)
+    assert caught.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+
+
+def test_clip_scores_cross_the_language_neutral_contract(client, monkeypatch):
+    from framefind.clips import ClipSearch, MODEL
+    monkeypatch.setattr(ClipSearch, 'search', lambda *args: [(2., 6., .4)])
+    result = client.SearchClips(pb.ClipSearchRequest(video_id="fixture", text="throwing an apple"), timeout=2)
+    assert result.model_id == MODEL
+    assert len(result.clips) == 1
+    assert result.clips[0].start == 2 and result.clips[0].end == 6

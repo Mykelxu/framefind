@@ -97,6 +97,18 @@ export async function searchFrame(frame: Frame, signal?: AbortSignal): Promise<S
     })),
   };
 }
+export async function searchClips(
+  query: string,
+  videoId: string,
+  signal?: AbortSignal,
+): Promise<SearchResponse> {
+  return request('/search/clips', {
+    method: 'POST',
+    signal,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query, videoId, limit: 8 }),
+  });
+}
 export async function upload(file: File, onProgress: (value: number) => void): Promise<Video> {
   if (!liveMode)
     throw new Error('Uploads require the local API. The sample runs entirely in your browser.');
