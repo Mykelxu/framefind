@@ -76,7 +76,7 @@ public class VideoRepository {
 
     public void queue(UUID id) {
         jdbc.update(
-            "UPDATE videos SET status='QUEUED',progress=0,error=null,updated_at=now() WHERE id=?",
+            "UPDATE videos SET status='QUEUED',progress=0,error=null,attempts=0,next_attempt_at=now(),updated_at=now() WHERE id=?",
             id
         );
     }
@@ -84,7 +84,7 @@ public class VideoRepository {
     public void retry(UUID id) {
         if (
             jdbc.update(
-                "UPDATE videos SET status='QUEUED',progress=0,error=null,updated_at=now() WHERE id=? AND status='FAILED'",
+                "UPDATE videos SET status='QUEUED',progress=0,error=null,attempts=0,next_attempt_at=now(),updated_at=now() WHERE id=? AND status='FAILED'",
                 id
             ) != 1
         ) throw new ResponseStatusException(HttpStatus.CONFLICT, "Only failed videos can be retried.");
@@ -97,7 +97,7 @@ public class VideoRepository {
     public void recover() {
         // A single API instance owns this private workspace. Requeue interrupted jobs.
         jdbc.update(
-            "UPDATE videos SET status='QUEUED',progress=0,error=null,updated_at=now() WHERE status IN ('EXTRACTING','EMBEDDING')"
+            "UPDATE videos SET status=CASE WHEN attempts < 3 THEN 'QUEUED' ELSE 'FAILED' END,progress=0,error='Indexing was interrupted. Retry limit reached or waiting to resume.',next_attempt_at=now(),updated_at=now() WHERE status IN ('EXTRACTING','EMBEDDING')"
         );
         jdbc.update(
             "UPDATE videos SET status='FAILED',error='Upload was interrupted. Add the video again.',updated_at=now() WHERE status='UPLOADING'"
@@ -107,7 +107,7 @@ public class VideoRepository {
     public UUID claim() {
         return tx.execute(status -> {
             var ids = jdbc.query(
-                "WITH next AS (SELECT id FROM videos WHERE status='QUEUED' ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE videos v SET status='EXTRACTING',progress=2,attempts=attempts+1,frame_count=0,expected_frames=0,updated_at=now() FROM next WHERE v.id=next.id RETURNING v.id",
+                "WITH next AS (SELECT id FROM videos WHERE status='QUEUED' AND next_attempt_at <= now() ORDER BY next_attempt_at,created_at FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE videos v SET status='EXTRACTING',progress=2,attempts=attempts+1,frame_count=0,expected_frames=0,updated_at=now() FROM next WHERE v.id=next.id RETURNING v.id",
                 (r, n) -> r.getObject(1, UUID.class)
             );
             if (ids.isEmpty()) return null;
@@ -180,6 +180,17 @@ public class VideoRepository {
                 id
             );
         });
+    }
+
+    /** A retry round is at most three claims, including interrupted claims. */
+    public void retryTransient(UUID id, String message) {
+        jdbc.update(
+            "UPDATE videos SET status=CASE WHEN attempts < 3 THEN 'QUEUED' ELSE 'FAILED' END,"
+                + "progress=0,error=?,next_attempt_at=now() + CASE WHEN attempts=1 THEN interval '5 seconds' ELSE interval '20 seconds' END,"
+                + "updated_at=now() WHERE id=? AND status IN ('EXTRACTING','EMBEDDING')",
+            message.substring(0, Math.min(500, message.length())),
+            id
+        );
     }
 
     public void fail(UUID id, String message) {

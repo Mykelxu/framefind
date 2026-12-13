@@ -20,7 +20,7 @@ flowchart LR
   Worker --> CLIP[CLIP image / text encoder]
 ```
 
-Uploads return immediately with a video ID. A background job validates the media, samples frames from their presentation timestamps, builds a browser-compatible preview, and streams embeddings back to the API. A video becomes searchable only after its complete index has been committed. Interrupted jobs can be rebuilt; failed jobs can be retried from the interface.
+Uploads return immediately with a video ID. A background job validates the media, samples frames from their presentation timestamps, builds a browser-compatible preview, and streams embeddings back to the API. A video becomes searchable only after its complete index has been committed. Interrupted jobs can be rebuilt; failed jobs can be retried from the interface. Temporary worker outages and overload responses retry automatically after five and twenty seconds, for at most three attempts per retry round. PostgreSQL persists the schedule, so restarting the API does not skip a queued backoff. Invalid media and processing timeouts fail immediately. This remains a single-API workspace with shared local media, not a multi-replica job system.
 
 The initial model searches objects, colors, and scenes in individual frames. It does not reliably distinguish actions such as picking something up versus putting it down. Cosine scores are rankings, not confidence percentages.
 
@@ -76,6 +76,6 @@ python generate.py
 python -m pytest -q
 ```
 
-Java database tests run against a real pgvector instance when `FRAMEFIND_DB_TEST=true`. Worker unit tests use generated media and a deterministic encoder; they do not download a model. The separate full-pipeline CI job uses actual CLIP inference and checks the complete upload → index → search → seek flow. Its measurements are available as a workflow artifact.
+Java database tests run against a real pgvector instance when `FRAMEFIND_DB_TEST=true` and `DATABASE_URL` points to a dedicated database named `framefind_test`. The tests refuse to clear any other database. Worker unit tests use generated media and a deterministic encoder; they do not download a model. The separate full-pipeline CI job uses actual CLIP inference and checks the complete upload → index → search → seek flow. Its measurements are available as a workflow artifact.
 
 See [indexing and retrieval design](docs/architecture.md), the [evaluation protocol](docs/evaluation.md), and [media attribution](THIRD_PARTY_NOTICES.md).

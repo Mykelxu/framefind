@@ -35,6 +35,8 @@ class PipelineIntegrationTest {
 
     @BeforeEach
     void clean() {
+        String database = jdbc.queryForObject("SELECT current_database()", String.class);
+        if (!database.equals("framefind_test")) throw new IllegalStateException("Integration tests require framefind_test.");
         jdbc.update("DELETE FROM videos");
     }
 
@@ -241,6 +243,45 @@ class PipelineIntegrationTest {
             .isInstanceOf(ResponseStatusException.class)
             .hasMessageContaining("409");
         assertThat(repository.get(id).status()).isEqualTo("EXTRACTING");
+    }
+
+    @Test
+    void transientRetriesPersistBackoffAndStopAfterThreeAttempts() {
+        UUID id = prepare(1);
+        repository.retryTransient(id, "Worker offline");
+        assertThat(repository.get(id).status()).isEqualTo("QUEUED");
+        assertThat(repository.claim()).isNull();
+        assertThat(jdbc.queryForObject("SELECT next_attempt_at > now() + interval '4 seconds' FROM videos WHERE id=?", Boolean.class, id)).isTrue();
+        repository.recover(); // restarting does not reset a queued retry's deadline
+        assertThat(repository.claim()).isNull();
+        for (int attempt = 2; attempt <= 3; attempt++) {
+            jdbc.update("UPDATE videos SET next_attempt_at=now()-interval '1 second' WHERE id=?", id);
+            assertThat(repository.claim()).isEqualTo(id);
+            repository.retryTransient(id, "Worker offline");
+            assertThat(repository.get(id).status()).isEqualTo(attempt == 3 ? "FAILED" : "QUEUED");
+            if (attempt == 2) assertThat(jdbc.queryForObject("SELECT next_attempt_at > now() + interval '19 seconds' FROM videos WHERE id=?", Boolean.class, id)).isTrue();
+        }
+        assertThat(repository.claim()).isNull();
+        repository.retry(id); // an explicit user retry starts a fresh bounded round
+        assertThat(repository.claim()).isEqualTo(id);
+        assertThat(jdbc.queryForObject("SELECT attempts FROM videos WHERE id=?", Integer.class, id)).isEqualTo(1);
+    }
+
+    @Test
+    void exhaustedInterruptedJobsDoNotLoopAcrossRestarts() {
+        UUID id = prepare(1);
+        jdbc.update("UPDATE videos SET attempts=3 WHERE id=?", id);
+        repository.recover();
+        assertThat(repository.get(id).status()).isEqualTo("FAILED");
+        assertThat(repository.claim()).isNull();
+    }
+
+    @Test
+    void readyJobsCannotBeRequeuedByLateFailure() {
+        UUID id = prepare(1);
+        jdbc.update("UPDATE videos SET status='READY' WHERE id=?", id);
+        repository.retryTransient(id, "Late transport failure");
+        assertThat(repository.get(id).status()).isEqualTo("READY");
     }
 
     @Test

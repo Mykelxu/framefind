@@ -41,3 +41,9 @@ Docker limits the database to 192 MiB, API to 384 MiB, and worker to 1.5 GiB. Th
 ## Boundaries
 
 Accounts, tenant isolation, object storage, distributed leases, and production rate limiting are not implemented. The loopback-bound app is for a trusted local workspace. Individual frames do not establish actions across time, and the demo is not a broad accuracy benchmark.
+
+## Worker outage recovery
+
+A claimed job increments its persisted attempt count. gRPC UNAVAILABLE and RESOURCE_EXHAUSTED responses put the video back in QUEUED with a database-clock deadline: five seconds after the first failure, twenty after the second. A third failure ends in FAILED. Claims skip future deadlines, allowing other queued videos to proceed. Manual retry clears the counter and starts a new bounded round. Invalid input, processing deadlines, incomplete streams, and unexpected application errors fail immediately.
+
+On restart, interrupted active jobs are requeued only while the attempt budget remains. Already queued retry deadlines are preserved. Before rebuilding, the next claim deletes the old partial frame index transactionally; search only exposes READY videos. This does not provide exactly-once worker execution or multi-API leases.

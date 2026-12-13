@@ -65,7 +65,14 @@ public class Indexer {
                 else if (rpc.getStatus().getCode() == Status.Code.DEADLINE_EXCEEDED) message =
                     "Indexing exceeded the four-minute limit. Try a shorter video.";
             }
-            repository.fail(id, message == null ? "Indexing failed." : message);
+            boolean transientFailure = error instanceof StatusRuntimeException rpc &&
+                (rpc.getStatus().getCode() == Status.Code.UNAVAILABLE ||
+                 rpc.getStatus().getCode() == Status.Code.RESOURCE_EXHAUSTED);
+            if (transientFailure) {
+                repository.retryTransient(id, "Worker temporarily unavailable. Automatic retries are limited to three attempts; retry manually if needed.");
+            } else {
+                repository.fail(id, message == null ? "Indexing failed." : message);
+            }
         }
     }
 }

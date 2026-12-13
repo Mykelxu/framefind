@@ -77,7 +77,10 @@ The API and worker must resolve `STORAGE_ROOT` to the same directory. Uploaded f
 ## Verification
 
 ```sh
-# Set FRAMEFIND_DB_TEST=true in your shell for database integration tests.
+# For integration tests, create a separate framefind_test database first.
+# Set FRAMEFIND_DB_TEST=true and
+# DATABASE_URL=jdbc:postgresql://127.0.0.1:55435/framefind_test in your shell.
+# Tests delete fixture rows and refuse to run against other database names.
 cd api
 ./mvnw verify
 
