@@ -64,6 +64,30 @@ export async function search(
   };
 }
 
+export async function searchLibrary(query: string, signal?: AbortSignal): Promise<SearchResponse> {
+  if (!liveMode)
+    throw new Error('Library-wide search requires the full app. This sample contains one video.');
+  return request('/search/library', {
+    method: 'POST',
+    signal,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query, limit: 12, perVideoLimit: 3 }),
+  });
+}
+
+export async function searchLibraryFrame(
+  frame: Frame,
+  signal?: AbortSignal,
+): Promise<SearchResponse> {
+  if (!liveMode) throw new Error('Library-wide search requires the full app.');
+  return request('/search/library/frame', {
+    method: 'POST',
+    signal,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ videoId: frame.videoId, frameId: frame.id, limit: 12 }),
+  });
+}
+
 export async function searchFrame(frame: Frame, signal?: AbortSignal): Promise<SearchResponse> {
   if (liveMode)
     return request('/search/frame', {

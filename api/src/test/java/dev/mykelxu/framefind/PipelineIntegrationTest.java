@@ -30,13 +30,18 @@ class PipelineIntegrationTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    LibrarySearchController librarySearch;
+
     @MockitoBean
     EmbeddingClient embeddings;
 
     @BeforeEach
     void clean() {
         String database = jdbc.queryForObject("SELECT current_database()", String.class);
-        if (!database.equals("framefind_test")) throw new IllegalStateException("Integration tests require framefind_test.");
+        if (!database.equals("framefind_test")) throw new IllegalStateException(
+            "Integration tests require framefind_test."
+        );
         jdbc.update("DELETE FROM videos");
     }
 
@@ -245,13 +250,152 @@ class PipelineIntegrationTest {
         assertThat(repository.get(id).status()).isEqualTo("EXTRACTING");
     }
 
+    private UUID indexedFilm(String title, int count, float score) {
+        UUID id = repository.reserve(title);
+        repository.queue(id);
+        assertThat(repository.claim()).isEqualTo(id);
+        var values = new ArrayList<>(Collections.nCopies(512, 0f));
+        values.set(0, score);
+        values.set(1, (float) Math.sqrt(1 - score * score));
+        var event = IndexVideoEvent.newBuilder()
+            .setStage("EMBEDDING")
+            .setDuration(120)
+            .setWidth(160)
+            .setHeight(90)
+            .setTotalFrames(count);
+        for (int i = 0; i < count; i++) event.addFrames(
+            frame(i * 2, String.format("%04d.jpg", i + 1), values)
+        );
+        repository.accept(id, event.build());
+        repository.accept(
+            id,
+            IndexVideoEvent.newBuilder().setStage("READY").setProgress(100).setTotalFrames(count).build()
+        );
+        return id;
+    }
+
+    @Test
+    void librarySearchEmbedsOnceAndReturnsDistinctMomentsAcrossSources() {
+        UUID first = indexedFilm("First film", 30, 1f);
+        UUID second = indexedFilm("Second film", 6, .8f);
+        when(embeddings.text("trees")).thenReturn(vector(unit()));
+        var result = librarySearch.search(new LibrarySearchRequest(" trees ", null, 12, 3));
+        assertThat(result.query()).isEqualTo("trees");
+        assertThat(result.scope()).isEqualTo("library");
+        assertThat(result.searchedVideos()).isEqualTo(2);
+        assertThat(result.searchedFrames()).isEqualTo(36);
+        assertThat(result.timeline()).hasSize(36);
+        assertThat(result.matches()).hasSize(5); // 3 from first; timestamps 0,6 from second
+        assertThat(
+            result
+                .matches()
+                .stream()
+                .filter(m -> m.videoId().equals(first))
+        ).hasSize(3);
+        assertThat(
+            result
+                .matches()
+                .stream()
+                .filter(m -> m.videoId().equals(second))
+        ).hasSize(2);
+        assertThat(result.matches()).allSatisfy(m ->
+            assertThat(m.thumbnailUrl()).contains(m.videoId().toString())
+        );
+        assertThat(result.videos())
+            .extracting(SearchVideo::title)
+            .containsExactly("First film", "Second film");
+        verify(embeddings, times(1)).text("trees");
+    }
+
+    @Test
+    void librarySearchExcludesPartialFailedAndIncompatibleIndexes() {
+        UUID ready = indexedFilm("Ready", 3, 1f);
+        UUID failed = indexedFilm("Failed", 3, 1f);
+        repository.fail(failed, "Fixture");
+        UUID partial = prepare(1);
+        repository.accept(
+            partial,
+            IndexVideoEvent.newBuilder()
+                .setStage("EMBEDDING")
+                .addFrames(frame(0, "0001.jpg", unit()))
+                .build()
+        );
+        UUID incompatible = indexedFilm("Other model", 3, 1f);
+        jdbc.update("UPDATE videos SET model_id='another-model' WHERE id=?", incompatible);
+        when(embeddings.text("trees")).thenReturn(vector(unit()));
+        var result = librarySearch.search(new LibrarySearchRequest("trees", null, null, null));
+        assertThat(result.searchedVideos()).isEqualTo(1);
+        assertThat(result.searchedFrames()).isEqualTo(3);
+        assertThat(result.matches()).extracting(Match::videoId).containsOnly(ready);
+        assertThat(result.timeline()).extracting(LibraryFrameScore::videoId).containsOnly(ready);
+    }
+
+    @Test
+    void libraryReferenceSearchNeedsNoInferenceAndExcludesOnlyNearbySourceFrames() {
+        UUID source = indexedFilm("Source", 6, 1f);
+        UUID other = indexedFilm("Another video", 6, 1f);
+        UUID anchor = repository.frames(source).get(0).id();
+        var result = librarySearch.similar(new FrameSearchRequest(source, anchor, 12));
+        assertThat(result.kind()).isEqualTo("frame");
+        assertThat(result.scope()).isEqualTo("library");
+        assertThat(result.searchedVideos()).isEqualTo(2);
+        assertThat(result.timeline()).hasSize(12);
+        assertThat(result.matches()).anyMatch(m -> m.videoId().equals(other) && m.timestamp() == 0);
+        assertThat(result.matches()).noneMatch(m -> m.videoId().equals(source) && m.timestamp() < 6);
+        verifyNoInteractions(embeddings);
+        assertThatThrownBy(() ->
+            librarySearch.similar(new FrameSearchRequest(source, repository.frames(other).get(0).id(), 12))
+        )
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("404");
+    }
+
+    @Test
+    void libraryReferenceRejectsUnreadyAndIncompatibleSources() {
+        UUID id = indexedFilm("Other model", 3, 1f);
+        UUID anchor = repository.frames(id).get(0).id();
+        jdbc.update("UPDATE videos SET model_id='another-model' WHERE id=?", id);
+        assertThatThrownBy(() -> librarySearch.similar(new FrameSearchRequest(id, anchor, 12)))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("404");
+        repository.fail(id, "Fixture");
+        assertThatThrownBy(() -> librarySearch.similar(new FrameSearchRequest(id, anchor, 12)))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("409");
+        verifyNoInteractions(embeddings);
+    }
+
+    @Test
+    void libraryFilterDeduplicatesIdsAndHandlesMissingOrEmptyLibraries() {
+        UUID included = indexedFilm("Included", 4, .7f);
+        indexedFilm("Excluded", 4, 1f);
+        when(embeddings.text("trees")).thenReturn(vector(unit()));
+        var result = librarySearch.search(
+            new LibrarySearchRequest("trees", List.of(included, included), 1, 1)
+        );
+        assertThat(result.matches()).hasSize(1).extracting(Match::videoId).containsExactly(included);
+        assertThat(result.searchedFrames()).isEqualTo(4);
+        var missing = librarySearch.search(
+            new LibrarySearchRequest("trees", List.of(UUID.randomUUID()), 12, 3)
+        );
+        assertThat(missing.matches()).isEmpty();
+        assertThat(missing.searchedVideos()).isZero();
+        assertThat(missing.timeline()).isEmpty();
+    }
+
     @Test
     void transientRetriesPersistBackoffAndStopAfterThreeAttempts() {
         UUID id = prepare(1);
         repository.retryTransient(id, "Worker offline");
         assertThat(repository.get(id).status()).isEqualTo("QUEUED");
         assertThat(repository.claim()).isNull();
-        assertThat(jdbc.queryForObject("SELECT next_attempt_at > now() + interval '4 seconds' FROM videos WHERE id=?", Boolean.class, id)).isTrue();
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT next_attempt_at > now() + interval '4 seconds' FROM videos WHERE id=?",
+                Boolean.class,
+                id
+            )
+        ).isTrue();
         repository.recover(); // restarting does not reset a queued retry's deadline
         assertThat(repository.claim()).isNull();
         for (int attempt = 2; attempt <= 3; attempt++) {
@@ -259,12 +403,20 @@ class PipelineIntegrationTest {
             assertThat(repository.claim()).isEqualTo(id);
             repository.retryTransient(id, "Worker offline");
             assertThat(repository.get(id).status()).isEqualTo(attempt == 3 ? "FAILED" : "QUEUED");
-            if (attempt == 2) assertThat(jdbc.queryForObject("SELECT next_attempt_at > now() + interval '19 seconds' FROM videos WHERE id=?", Boolean.class, id)).isTrue();
+            if (attempt == 2) assertThat(
+                jdbc.queryForObject(
+                    "SELECT next_attempt_at > now() + interval '19 seconds' FROM videos WHERE id=?",
+                    Boolean.class,
+                    id
+                )
+            ).isTrue();
         }
         assertThat(repository.claim()).isNull();
         repository.retry(id); // an explicit user retry starts a fresh bounded round
         assertThat(repository.claim()).isEqualTo(id);
-        assertThat(jdbc.queryForObject("SELECT attempts FROM videos WHERE id=?", Integer.class, id)).isEqualTo(1);
+        assertThat(
+            jdbc.queryForObject("SELECT attempts FROM videos WHERE id=?", Integer.class, id)
+        ).isEqualTo(1);
     }
 
     @Test

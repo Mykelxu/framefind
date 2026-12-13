@@ -31,6 +31,7 @@ jobs:
       - run: npm ci
         working-directory: web
       - run: python tools/check_demo.py
+      - run: python -m unittest discover -s tools -p test_evaluate_library.py
       - run: npm run format:check
         working-directory: web
       - run: npm test && npm run build

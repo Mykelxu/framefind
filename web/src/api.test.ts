@@ -47,3 +47,41 @@ describe('portable sample contract', () => {
     );
   });
 });
+
+describe('live library API contract', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.stubEnv('VITE_API_MODE', 'live');
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+  it('sends one cancellable library query with a bounded result budget', async () => {
+    const response = { matches: [], scope: 'library' };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => response }));
+    const api = await import('./api');
+    const controller = new AbortController();
+    expect(await api.searchLibrary('trees', controller.signal)).toEqual(response);
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/search/library',
+      expect.objectContaining({
+        method: 'POST',
+        signal: controller.signal,
+        body: JSON.stringify({ query: 'trees', limit: 12, perVideoLimit: 3 }),
+      }),
+    );
+  });
+  it('reports server errors rather than inventing search results', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 503,
+        json: async () => ({ detail: 'Worker offline' }),
+      }),
+    );
+    const api = await import('./api');
+    await expect(api.searchLibrary('trees')).rejects.toThrow('Worker offline');
+  });
+});

@@ -2,9 +2,13 @@
 
 Find a scene without scrubbing through the whole video. Add a short clip, describe what you remember—“a white rabbit,” “a butterfly,” “a forest with trees”—and jump to the matching frames.
 
+Search one video or your **whole library**. Library results identify the source video, preserve the search while you move between videos, and show up to three distinct moments per source. Filter the results by video, save a moment, or select **Find similar** to search the library from the current frame without another model call. The player and similarity timeline follow the selected source.
+
 Splice pairs a video player with a searchable frame timeline. Results show distinct moments instead of ten nearly identical neighboring frames. You can inspect similarity across the timeline, play from a result, and save useful moments for later.
 
 Select a frame to find similar scenes, or explore the **visual atlas**: a map of the video's frame features with thumbnail inspection, pan/zoom, and direct playback. The atlas uses PCA for an approximate overview; search still compares the original 512-dimensional vectors.
+
+See [library search](docs/library-search.md) for the retrieval contract, verification, and labeled evaluation.
 
 ## Under the hood
 

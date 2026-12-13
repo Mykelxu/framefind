@@ -43,6 +43,30 @@ public final class Models {
         @Min(1) @Max(12) Integer limit
     ) {}
 
+    public record LibrarySearchRequest(
+        @NotBlank @Size(max = 300) String query,
+        @Size(min = 1, max = 20) List<@NotNull UUID> videoIds,
+        @Min(1) @Max(24) Integer limit,
+        @Min(1) @Max(8) Integer perVideoLimit
+    ) {}
+
+    public record LibraryFrameScore(UUID frameId, UUID videoId, double timestamp, double score) {}
+
+    public record SearchVideo(UUID videoId, String title, int searchedFrames, int returnedMatches) {}
+
+    public record LibrarySearchResponse(
+        String query,
+        List<Match> matches,
+        double elapsedMs,
+        int searchedFrames,
+        int searchedVideos,
+        String model,
+        List<LibraryFrameScore> timeline,
+        List<SearchVideo> videos,
+        String kind,
+        String scope
+    ) {}
+
     public record FrameScore(UUID frameId, double timestamp, double score) {}
 
     public record ProjectionPoint(UUID frameId, double x, double y, double timestamp, String thumbnailUrl) {}
@@ -80,6 +104,36 @@ public final class Models {
         }
         if (Math.abs(norm - 1) > .02) throw new IllegalArgumentException("Embedding is not normalized.");
         return result.toString();
+    }
+
+    public static List<Match> diversifyLibrary(List<Match> candidates, int limit, int perVideoLimit) {
+        List<Match> selected = new ArrayList<>();
+        Map<UUID, Integer> counts = new HashMap<>();
+        for (Match candidate : candidates
+            .stream()
+            .sorted(
+                Comparator.comparingDouble(Match::score)
+                    .reversed()
+                    .thenComparing(m -> m.videoId().toString())
+                    .thenComparingDouble(Match::timestamp)
+                    .thenComparing(m -> m.id().toString())
+            )
+            .toList()) {
+            if (counts.getOrDefault(candidate.videoId(), 0) >= perVideoLimit) continue;
+            if (
+                selected
+                    .stream()
+                    .anyMatch(
+                        other ->
+                            other.videoId().equals(candidate.videoId()) &&
+                            Math.abs(other.timestamp() - candidate.timestamp()) < 6
+                    )
+            ) continue;
+            selected.add(candidate);
+            counts.merge(candidate.videoId(), 1, Integer::sum);
+            if (selected.size() == limit) break;
+        }
+        return List.copyOf(selected);
     }
 
     public static List<Match> diversify(List<Match> candidates, int limit, double gap) {

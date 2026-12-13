@@ -35,6 +35,17 @@ class ModelsTest {
     }
 
     @Test
+    void libraryDiversityCapsEachVideoWithoutSuppressingAnotherSource() {
+        UUID other = UUID.randomUUID();
+        var a = match(0, 1, video);
+        var b = match(2, .99, video);
+        var c = match(6, .98, video);
+        var d = match(12, .97, video);
+        var e = match(0, .5, other);
+        assertThat(diversifyLibrary(List.of(a, b, c, d, e), 12, 2)).containsExactly(a, c, e);
+    }
+
+    @Test
     void vectorsMustBeNormalizedFiniteAndCompatible() {
         var unit = new ArrayList<>(Collections.nCopies(512, 0f));
         unit.set(0, 1f);

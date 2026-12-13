@@ -1,15 +1,22 @@
 package dev.mykelxu.framefind;
 
 import static org.mockito.Mockito.*;
+
 import dev.mykelxu.framefind.embeddings.v1.IndexVideoEvent;
 import io.grpc.Status;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 
 class IndexerTest {
+
     @Test
     void temporaryOutagesRetryButBadMediaAndTimeoutsFailImmediately() {
-        for (var status : List.of(Status.UNAVAILABLE, Status.RESOURCE_EXHAUSTED, Status.INVALID_ARGUMENT, Status.DEADLINE_EXCEEDED)) {
+        for (var status : List.of(
+            Status.UNAVAILABLE,
+            Status.RESOURCE_EXHAUSTED,
+            Status.INVALID_ARGUMENT,
+            Status.DEADLINE_EXCEEDED
+        )) {
             var repository = mock(VideoRepository.class);
             var worker = mock(EmbeddingClient.class);
             var id = UUID.randomUUID();
@@ -37,11 +44,16 @@ class IndexerTest {
         var event = IndexVideoEvent.newBuilder().setStage("EMBEDDING").build();
         Iterator<IndexVideoEvent> stream = new Iterator<>() {
             boolean sent;
+
             public boolean hasNext() {
                 if (sent) throw Status.UNAVAILABLE.asRuntimeException();
                 return true;
             }
-            public IndexVideoEvent next() { sent = true; return event; }
+
+            public IndexVideoEvent next() {
+                sent = true;
+                return event;
+            }
         };
         when(worker.index(id)).thenReturn(stream);
         var indexer = new Indexer(repository, worker, true);

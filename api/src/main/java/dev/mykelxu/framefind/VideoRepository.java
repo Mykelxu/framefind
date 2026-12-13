@@ -185,9 +185,9 @@ public class VideoRepository {
     /** A retry round is at most three claims, including interrupted claims. */
     public void retryTransient(UUID id, String message) {
         jdbc.update(
-            "UPDATE videos SET status=CASE WHEN attempts < 3 THEN 'QUEUED' ELSE 'FAILED' END,"
-                + "progress=0,error=?,next_attempt_at=now() + CASE WHEN attempts=1 THEN interval '5 seconds' ELSE interval '20 seconds' END,"
-                + "updated_at=now() WHERE id=? AND status IN ('EXTRACTING','EMBEDDING')",
+            "UPDATE videos SET status=CASE WHEN attempts < 3 THEN 'QUEUED' ELSE 'FAILED' END," +
+                "progress=0,error=?,next_attempt_at=now() + CASE WHEN attempts=1 THEN interval '5 seconds' ELSE interval '20 seconds' END," +
+                "updated_at=now() WHERE id=? AND status IN ('EXTRACTING','EMBEDDING')",
             message.substring(0, Math.min(500, message.length())),
             id
         );
@@ -244,10 +244,11 @@ public class VideoRepository {
     public String frameVector(UUID id, UUID frameId) {
         return jdbc
             .query(
-                "SELECT embedding::text FROM frames WHERE video_id=? AND id=?",
+                "SELECT f.embedding::text FROM frames f JOIN videos v ON v.id=f.video_id WHERE v.id=? AND f.id=? AND v.status='READY' AND v.model_id=?",
                 (r, n) -> r.getString(1),
                 id,
-                frameId
+                frameId,
+                MODEL
             )
             .stream()
             .findFirst()
@@ -265,6 +266,37 @@ public class VideoRepository {
             .stream()
             .findFirst()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Frame not found."));
+    }
+
+    public List<Match> libraryCandidates(String queryVector, List<UUID> videoIds) {
+        List<Object> args = new ArrayList<>();
+        args.add(queryVector);
+        args.add(MODEL);
+        String filter = "";
+        if (videoIds != null) {
+            if (videoIds.isEmpty()) return List.of();
+            var ids = videoIds.stream().distinct().toList();
+            filter = " AND v.id IN (" + String.join(",", Collections.nCopies(ids.size(), "?")) + ")";
+            args.addAll(ids);
+        }
+        // The local library is bounded to 20 videos x 90 frames. Read every eligible
+        // frame in one statement/snapshot; truncating a global top-K first can starve
+        // other videos when temporal diversity and per-video limits are applied.
+        return jdbc.query(
+            "SELECT f.*,v.title,1-(f.embedding <=> ?::vector) AS score FROM frames f " +
+                "JOIN videos v ON v.id=f.video_id WHERE v.status='READY' AND v.model_id=?" +
+                filter,
+            (row, n) ->
+                new Match(
+                    row.getObject("id", UUID.class),
+                    row.getObject("video_id", UUID.class),
+                    row.getDouble("timestamp"),
+                    "/api/videos/" + row.getObject("video_id") + "/frames/" + row.getObject("id"),
+                    row.getDouble("score"),
+                    row.getString("title")
+                ),
+            args.toArray()
+        );
     }
 
     public List<Match> candidates(UUID id, String queryVector) {

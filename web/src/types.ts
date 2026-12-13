@@ -30,7 +30,10 @@ export interface SearchResponse {
   elapsedMs: number;
   searchedFrames: number;
   model: string;
-  timeline: { frameId: string; timestamp: number; score: number }[];
+  timeline: { frameId: string; videoId?: string; timestamp: number; score: number }[];
+  scope?: 'library';
+  searchedVideos?: number;
+  videos?: { videoId: string; title: string; searchedFrames: number; returnedMatches: number }[];
   kind?: 'text' | 'frame' | 'clip';
   searchedClips?: number;
 }
